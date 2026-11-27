@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Kiyotaka</title>
+<style>
+:root{--bg:#f3f4f7;--card:#fff;--text:#14161c;--muted:#6b7080;--accent:#3b5bdb;--line:#dfe2ea;
+box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0d0f14;--card:#171a22;--text:#eceef4;--muted:#8b90a0;--accent:#7c9cff;--line:#272b36}}
+:root[data-theme="dark"]{--bg:#0d0f14;--card:#171a22;--text:#eceef4;--muted:#8b90a0;--accent:#7c9cff;--line:#272b36}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+main{max-width:480px;margin:0 auto;padding:20px 16px 28px;display:flex;flex-direction:column;gap:16px;min-height:100vh}
+h1{margin:8px 0 0;font-size:26px;letter-spacing:.04em;text-align:center}
+.sub{text-align:center;color:var(--muted);font-size:14px;margin:0}
+#orb{width:150px;height:150px;border-radius:50%;border:2px solid var(--accent);background:var(--card);color:var(--accent);font-size:16px;font-weight:600;margin:10px auto;display:block;cursor:pointer}
+#orb.on{background:var(--accent);color:var(--bg);animation:pulse 1.8s infinite}
+@keyframes pulse{0%{box-shadow:0 0 0 0 rgba(124,156,255,.5)}70%{box-shadow:0 0 0 26px rgba(124,156,255,0)}100%{box-shadow:0 0 0 0 rgba(124,156,255,0)}}
+#status{text-align:center;color:var(--muted);font-size:14px;min-height:20px}
+#log{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px;min-height:150px;font-size:15px;line-height:1.5}
+#log p{margin:0 0 8px}.k{color:var(--accent);font-weight:600}.u{color:var(--muted)}
+#links a{display:block;background:var(--accent);color:var(--bg);text-decoration:none;text-align:center;padding:12px;border-radius:12px;font-weight:600}
+form{display:flex;gap:8px}
+input{flex:1;padding:12px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--text);font-size:16px}
+button.send{padding:12px 16px;border-radius:12px;border:0;background:var(--accent);color:var(--bg);font-weight:600;font-size:16px}
+.hint{color:var(--muted);font-size:13px;line-height:1.5;text-align:center;margin:0}
+</style>
+</head>
+<body>
+<main>
+<h1>KIYOTAKA</h1>
+<p class="sub">Your personal assistant, Mr. Elite</p>
+<button id="orb" type="button">Tap to wake</button>
+<div id="status">Tap the circle and allow the microphone.</div>
+<div id="links"></div>
+<div id="log"><p class="u">Say “Kiyotaka”, then your command.</p></div>
+<form id="f"><input id="t" placeholder="Or type a command" autocomplete="off"><button class="send" type="submit">Go</button></form>
+<p class="hint">Try: “Kiyotaka, what time is it”, “open YouTube”, “play Believer”, “search for scholarships in Germany”, “tell me a joke”. Say “goodbye” to stop.</p>
+</main>
+<script>
+var TITLE = "Mr. Elite";
+var WAKE = /(kiyotaka|kyotaka|kiotaka|kiyotaku|kyoutaka|kiyotaca|ayanokoji|ayanokouji)/;
+var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+var orb = document.getElementById("orb"), statusEl = document.getElementById("status");
+var logEl = document.getElementById("log"), linksEl = document.getElementById("links");
+var rec = null, on = false, awaiting = false, speaking = false;
+
+function esc(s){ return s.replace(/[&<>]/g, function(c){ return {"&":"&amp;","<":"&lt;",">":"&gt;"}[c]; }); }
+function addLog(who, text){
+  var p = document.createElement("p");
+  p.innerHTML = '<span class="' + (who === "Kiyotaka" ? "k" : "u") + '">' + who + ":</span> " + esc(text);
+  logEl.appendChild(p);
+  while (logEl.children.length > 7) logEl.removeChild(logEl.firstChild);
+}
+function setStatus(s){ statusEl.textContent = s; }
+
+function say(text){
+  addLog("Kiyotaka", text);
+  if (!window.speechSynthesis) return;
+  speechSynthesis.cancel();
+  var u = new SpeechSynthesisUtterance(text);
+  u.rate = 0.95; u.pitch = 0.8;
+  speaking = true;
+  u.onend = u.onerror = function(){ setTimeout(function(){ speaking = false; }, 300); };
+  speechSynthesis.speak(u);
+}
+
+function openLink(url, label){
+  linksEl.innerHTML = "";
+  var a = document.createElement("a");
+  a.href = url; a.target = "_blank"; a.rel = "noopener"; a.textContent = "Tap to open: " + label;
+  linksEl.appendChild(a);
+  try { window.open(url, "_blank"); } catch (e) {}
+}
+
+var JOKES = [
+  "I do not joke often. Efficiency is the only humor I need.",
+  "A quiet person is never really quiet. They are simply thinking.",
+  "Why did the programmer quit? He did not get arrays."
+];
+var QUOTES = [
+  "Those who are weak must rely on others. Strength is doing it yourself.",
+  "There is no need to hurry. Observe first, then act.",
+  "Results matter more than words."
+];
+function pick(a){ return a[Math.floor(Math.random() * a.length)]; }
+
+function run(c){
+  c = c.toLowerCase().trim();
+  if (/goodbye|shut down|stop listening/.test(c)){ say("As you wish, " + TITLE + ". Goodbye."); stop(); return; }
+  if (c.indexOf("open youtube") > -1){ openLink("https://www.youtube.com", "YouTube"); return say("Opening YouTube, " + TITLE + "."); }
+  if (c.indexOf("open google") > -1){ openLink("https://www.google.com", "Google"); return say("Opening Google, " + TITLE + "."); }
+  if (c.indexOf("open whatsapp") > -1){ openLink("https://web.whatsapp.com", "WhatsApp"); return say("Opening WhatsApp, " + TITLE + "."); }
+  if (c.indexOf("open facebook") > -1){ openLink("https://www.facebook.com", "Facebook"); return say("Opening Facebook, " + TITLE + "."); }
+  var m = c.match(/play (.+)/);
+  if (m){ openLink("https://www.youtube.com/results?search_query=" + encodeURIComponent(m[1]), m[1]); return say("Playing " + m[1] + " on YouTube, " + TITLE + "."); }
+  m = c.match(/search (?:for )?(.+)/);
+  if (m){ openLink("https://www.google.com/search?q=" + encodeURIComponent(m[1]), m[1]); return say("Searching for " + m[1] + ", " + TITLE + "."); }
+  if (/time/.test(c)) return say("It is " + new Date().toLocaleTimeString([], {hour: "numeric", minute: "2-digit"}) + ", " + TITLE + ".");
+  if (/date|today/.test(c)) return say("Today is " + new Date().toLocaleDateString([], {weekday: "long", day: "numeric", month: "long", year: "numeric"}) + ", " + TITLE + ".");
+  if (/who are you|your name/.test(c)) return say("I am Kiyotaka. I work for you, " + TITLE + ".");
+  if (/how are you/.test(c)) return say("I am functioning well, " + TITLE + ". Thank you for asking.");
+  if (/joke/.test(c)) return say(pick(JOKES));
+  if (/quote|motivate/.test(c)) return say(pick(QUOTES));
+  if (/hello|^hi$/.test(c)) return say("Hello, " + TITLE + ".");
+  say("I do not know that yet, " + TITLE + ". Say search for, and then your question.");
+}
+
+function process(t){
+  addLog("You", t);
+  var cmd = t;
+  if (WAKE.test(t)){
+    cmd = t.replace(WAKE, "").replace(/^[\s,.]+/, "").trim();
+    if (!cmd){ awaiting = true; say("Yes, " + TITLE + "?"); return; }
+  } else if (!awaiting){ return; }
+  awaiting = false;
+  run(cmd);
+}
+
+function start(){
+  if (!SR){ setStatus("This browser cannot hear you. Open this page in Chrome on Android."); return; }
+  rec = new SR();
+  rec.continuous = true; rec.interimResults = false; rec.lang = "en-US";
+  rec.onresult = function(e){
+    for (var i = e.resultIndex; i < e.results.length; i++){
+      if (e.results[i].isFinal && !speaking){
+        process(e.results[i][0].transcript.toLowerCase().trim());
+      }
+    }
+  };
+  rec.onend = function(){ if (on){ try { rec.start(); } catch (e) {} } };
+  rec.onerror = function(e){
+    if (e.error === "not-allowed" || e.error === "service-not-allowed"){
+      on = false; orb.classList.remove("on"); orb.textContent = "Tap to wake";
+      setStatus("Microphone blocked. Allow it in the browser, then tap again. You can also type below.");
+    }
+  };
+  on = true;
+  try { rec.start(); } catch (e) {}
+  orb.classList.add("on"); orb.textContent = "Listening";
+  setStatus("Listening. Say “Kiyotaka”.");
+  say("Kiyotaka online. I am listening, " + TITLE + ".");
+}
+function stop(){
+  on = false; awaiting = false;
+  try { rec.stop(); } catch (e) {}
+  orb.classList.remove("on"); orb.textContent = "Tap to wake";
+  setStatus("Asleep. Tap the circle to wake me.");
+}
+orb.addEventListener("click", function(){ if (on) stop(); else start(); });
+document.getElementById("f").addEventListener("submit", function(ev){
+  ev.preventDefault();
+  var i = document.getElementById("t"), v = i.value.trim();
+  if (!v) return;
+  i.value = ""; addLog("You", v); run(v);
+});
+</script>
+</body>
+</html>
